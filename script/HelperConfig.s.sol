@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {Script} from "forge-std/Script.sol";
+import {Script, console2} from "forge-std/Script.sol";
+import {EntryPoint} from "lib/account-abstraction/contracts/core/EntryPoint.sol";
 
 contract HelperConfig is Script {
     // Configuration struct
@@ -71,10 +72,25 @@ contract HelperConfig is Script {
         // If account not set or deployerKey not provided effectively, return config with the default foundry wallet
         // Or use deployerKey if it's valid.
         address accountToUse = deployerKey == address(0) ? FOUNDRY_DEFAULT_WALLET : deployerKey;
+        // localNetworkConfig = NetworkConfig({
+        //     entryPoint: address(0), 
+        //     account: accountToUse
+        // });
+
+        console2.log("Deploying mocks for Anvil...");
+        vm.startBroadcast(accountToUse);
+
+        EntryPoint entryPoint = new EntryPoint(); // Deploying the EntryPoint contract
+
+        vm.stopBroadcast();
+
+        // Store the deployed EntryPoint address in our configuration
         localNetworkConfig = NetworkConfig({
-            entryPoint: address(0), 
-            account: accountToUse
+            entryPoint: address(entryPoint),
+            account: accountToUse //FOUNDRY_DEFAULT_WALLET // Example EOA/signer
         });
+        networkConfigs[LOCAL_CHAIN_ID] = localNetworkConfig;
+
         return localNetworkConfig;
     }
 
