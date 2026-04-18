@@ -55,11 +55,17 @@ contract MinimalAccount is IAccount, Ownable {
     ////////////////////////////////////////////////////////////////
     function execute(address dest, uint256 value, bytes calldata functionData)
         external
+        payable // Make it payable if it can forward ETH
         requireFromEntryPointOrOwner 
     {
         (bool success, bytes memory result) = dest.call{value: value}(functionData);
+        // if (!success) {
+        //     revert MinimalAccount__CallFailed(result);
+        // }
         if (!success) {
-            revert MinimalAccount__CallFailed(result);
+            assembly {
+                revert(add(result, 0x20), mload(result))
+            }
         }
     }
 

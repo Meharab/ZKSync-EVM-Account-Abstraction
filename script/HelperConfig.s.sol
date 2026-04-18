@@ -16,7 +16,8 @@ contract HelperConfig is Script {
     uint256 constant LOCAL_CHAIN_ID = 31337; // Anvil default
 
     // Official Sepolia EntryPoint address: 0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789
-    address constant BURNER_WALLET = 0x55F710a5509f4a8a8fE8a41dF476e51daD401454; // Replace with your actual address
+    address constant BURNER_WALLET = 0x55F710a5509f4a8a8fE8a41dF476e51daD401454; 
+    address constant FOUNDRY_DEFAULT_WALLET = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38; // Example default
 
     // State Variables
     NetworkConfig public localNetworkConfig;
@@ -43,29 +44,43 @@ contract HelperConfig is Script {
         });
     }
 
-    function getOrCreateAnvilEthConfig() public returns (NetworkConfig memory) {
-        if (localNetworkConfig.account != address(0)) {
+    // function getOrCreateAnvilEthConfig() public returns (NetworkConfig memory) {
+    //     if (localNetworkConfig.account != address(0)) {
+    //         return localNetworkConfig;
+    //     }
+    //     // For local Anvil network, we might need to deploy a mock EntryPoint
+    //     // address mockEntryPointAddress = deployMockEntryPoint(); // Placeholder
+    //     // For now, let's use Sepolia's EntryPoint or a defined mock if available
+    //     // This part would involve deploying a mock EntryPoint if one doesn't exist.
+    //     // For simplicity in this example, we'll assume a mock or reuse Sepolia's for structure.
+    //     // In a real scenario, you'd deploy a MockEntryPoint.sol here.
+    //     // Example: localNetworkConfig = NetworkConfig({ entryPoint: mockEntryPointAddress, account: BURNER_WALLET });
+    //     // Fallback for this lesson (actual mock deployment not shown):
+    //     NetworkConfig memory sepoliaConfig = getEthSepoliaConfig(); // Or a specific local mock entry point
+    //     localNetworkConfig = NetworkConfig({
+    //         entryPoint: sepoliaConfig.entryPoint, // Replace with actual mock entry point if deployed
+    //         account: BURNER_WALLET
+    //     });
+    //     return localNetworkConfig;
+    // }
+
+    function getOrCreateAnvilEthConfig(address deployerKey) internal returns (NetworkConfig memory) {
+        if (localNetworkConfig.entryPoint != address(0)) {
             return localNetworkConfig;
         }
-        // For local Anvil network, we might need to deploy a mock EntryPoint
-        // address mockEntryPointAddress = deployMockEntryPoint(); // Placeholder
-        // For now, let's use Sepolia's EntryPoint or a defined mock if available
-        // This part would involve deploying a mock EntryPoint if one doesn't exist.
-        // For simplicity in this example, we'll assume a mock or reuse Sepolia's for structure.
-        // In a real scenario, you'd deploy a MockEntryPoint.sol here.
-        // Example: localNetworkConfig = NetworkConfig({ entryPoint: mockEntryPointAddress, account: BURNER_WALLET });
-        // Fallback for this lesson (actual mock deployment not shown):
-        NetworkConfig memory sepoliaConfig = getEthSepoliaConfig(); // Or a specific local mock entry point
+        // If account not set or deployerKey not provided effectively, return config with the default foundry wallet
+        // Or use deployerKey if it's valid.
+        address accountToUse = deployerKey == address(0) ? FOUNDRY_DEFAULT_WALLET : deployerKey;
         localNetworkConfig = NetworkConfig({
-            entryPoint: sepoliaConfig.entryPoint, // Replace with actual mock entry point if deployed
-            account: BURNER_WALLET
+            entryPoint: address(0), 
+            account: accountToUse
         });
         return localNetworkConfig;
     }
 
     function getConfigByChainId(uint256 chainId) public returns (NetworkConfig memory) {
         if (chainId == LOCAL_CHAIN_ID) {
-            return getOrCreateAnvilEthConfig();
+            return getOrCreateAnvilEthConfig(localNetworkConfig.entryPoint);
         }
         if (networkConfigs[chainId].account != address(0)) { // Check if config exists
             return networkConfigs[chainId];
