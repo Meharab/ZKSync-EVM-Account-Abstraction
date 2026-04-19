@@ -84,10 +84,50 @@ zkSync, as a Layer 2 scaling solution, has taken a different path by building Ac
 
 6. This native integration aims to provide a more streamlined and potentially more efficient AA experience compared to the layered approach of EIP-4337 on Ethereum L1.
 
+# Understanding zkSync Native Account Abstraction: Setup and Core Concepts
+
+This project introduces the fundamentals of zkSync's native Account Abstraction (AA) and guides you through setting up your development environment to build a minimal account abstraction contract. Unlike Ethereum's ERC-4337, zkSync integrates AA directly into its protocol, offering a streamlined and efficient approach.
+
+# zkSync Native Account Abstraction vs. Ethereum ERC-4337: Key Differences and Advantages
+
+zkSync's native implementation of Account Abstraction presents several key distinctions and benefits when compared to Ethereum's ERC-4337 standard:
+
+- **No Alternative Mempool:** Transactions intended for account abstraction contracts are sent directly to the standard zkSync mempool. This eliminates the need for a separate mempool (alt-mempool) that ERC-4337 relies on.
+
+- **No Central EntryPoint.sol Contract:** In zkSync, transactions are routed directly to your specific account contract. This removes the EntryPoint.sol contract, which acts as a central coordinator in the ERC-4337 architecture, thereby simplifying the transaction flow.
+
+- **Simplified Transaction Flow:**
+
+    - A user, interacting via a wallet like Metamask, signs a transaction (specifically, a TxType: 113 transaction).
+
+    - This signed message is broadcast to the zkSync network.
+
+    - The network processes this message, which ultimately results in calling functions on "Your Account" – your custom smart contract.
+
+    - "Your Account" can then initiate interactions with other decentralized applications (DApps, e.g., Dapp.sol).
+
+    - Optional components, such as Signature Aggregators and Paymasters, can still be integrated into this flow.
+
+- **Gasless Transactions from the User's Initial Perspective:**
+
+    - When a user initiates an action, such as deploying a contract using Remix on zkSync, they are presented with a "Signature request" for a TxType: 113 transaction, rather than a standard transaction confirmation prompt that requests immediate gas payment.
+
+    - The user signs this data, but they do not pay gas at this specific moment.
+
+    - The signed data is transmitted to a zkSync Era node.
+
+    - A node, or a relayer/bundler, then executes the transaction (e.g., deploys the contract).
+
+    - Gas fees are paid during this execution step. However, these fees can be covered by a paymaster or deducted from the user's account by the system after the transaction is processed. This abstracts the immediate gas payment away from the user for certain operations, enhancing the user experience.
+
 
 # Debug
 ```bash
 forge test --debug testEntryPointCanExecuteCommands -vvv
+
+forge script script/DeployMinimal.s.sol --rpc-url $ARBITRUM_RPC_URL --account smallmoney --broadcast --verify
+
+forge script script/SendPackedUserOp.s.sol --rpc-url $ARBITRUM_RPC_URL --account smallmoney --broadcast -vvv
 ```
 
 ## Foundry
