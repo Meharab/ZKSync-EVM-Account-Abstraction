@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {IAccount} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/IAccount.sol";
+import {IAccount, ACCOUNT_VALIDATION_SUCCESS_MAGIC} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/IAccount.sol";
 // The Transaction struct is defined within or alongside system contract interfaces.
 // For direct use as per IAccount, ensure the path correctly resolves to its definition.
 // The video lesson points to the struct being available via an import like this:
-import {Transaction} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/MemoryTransactionHelper.sol";
+import {Transaction, MemoryTransactionHelper} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/MemoryTransactionHelper.sol";
+import {IAccount} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/IAccount.sol";
+import {SystemContractsCaller} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/SystemContractsCaller.sol";
+import {NONCE_HOLDER_SYSTEM_CONTRACT, BOOTLOADER_FORMAL_ADDRESS} from "lib/foundry-era-contracts/src/system-contracts/contracts/Constants.sol";
+import {INonceHolder} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/INonceHolder.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
 /**
  * Lifecycle of a type 113 (0x71) transaction
@@ -25,18 +31,34 @@ import {Transaction} from "lib/foundry-era-contracts/src/system-contracts/contra
  *  8. The main node calls executeTransaction
  *  9. If a paymaster was used, the postTransaction is called
  */
-contract ZkMinimalAccount is IAccount {
+contract ZkMinimalAccount is IAccount, Ownable {
     // Magic value to be returned by validateTransaction on success
     // bytes4(keccak256("isValidSignature(bytes32,bytes)")
     // bytes4 constant PT_MAGIC_VALUE = 0x1626ba7e; // Example, actual value might differ based on system specifics
 
     // TODO: Implement owner state variable and constructor
+    using MemoryTransactionHelper for Transaction;
 
+    error ZkMinimalAccount__NotEnoughBalance();
+    error ZkMinimalAccount__NotFromBootloader();
+
+    modifier requireFromBootloader() {
+        if (msg.sender != BOOTLOADER_FORMAL_ADDRESS) { // Check caller
+            revert ZkMinimalAccount__NotFromBootloader(); // Custom error
+        }
+        _; // Proceed if check passes
+    }
+
+    constructor() Ownable(msg.sender) {}
+
+    ////////////////////////
+    // EXTERNAL FUNCTIONS //
+    ////////////////////////
     function validateTransaction(
-        bytes32 _txHash,
-        bytes32 _suggestedSignedHash,
-        Transaction calldata _transaction
-    ) external payable override returns (bytes4 magic) {
+        bytes32 /*_txHash*/,
+        bytes32 /*_suggestedSignedHash*/,
+        Transaction memory _transaction
+    ) external payable override requireFromBootloader returns (bytes4 magic) {
         // TODO: Actual validation logic
         // For now, returning a placeholder or the expected magic value if known
         // This function must return IAccount.validateTransaction.selector or similar magic bytes on success
@@ -51,18 +73,56 @@ contract ZkMinimalAccount is IAccount {
         // `return _SUCCESS_MAGIC;` where `bytes4 constant _SUCCESS_MAGIC = 0x56495AA4;` (System Contract V1.3.0 and later)
         // Or, more accurately from IAccount interface:
         // return 0x56495AA4; // Placeholder for actual success magic from IAccount
-        revert("Not implemented"); // Placeholder
+        // revert("Not implemented"); // Placeholder
         // Core validation logic resides here.
         // This includes verifying signatures against the account's defined scheme
         // and, critically, incrementing the account's nonce by interacting
         // with the NonceHolder system contract.
         // Must return a specific magic value upon successful validation.
+        // Inside validateTransaction, after owner and fund checks
+        // _transaction is the IAccount.Transaction struct passed to validateTransaction
+        
+        // This is the simulation: it gets replaced by a system call at compile time
+        // when --system-mode=true is used.
+        // Call nonceholder
+        // increment nonce
+        // call(x, y, z) -> system contract call
+        SystemContractsCaller.systemCallWithPropagatedRevert(
+            uint32(gasleft()), // gasLimit: Pass remaining gas for the system call
+            address(NONCE_HOLDER_SYSTEM_CONTRACT), // to: The NonceHolder system contract address
+            0, // value: No ETH value is sent for this particular system call
+            abi.encodeCall(INonceHolder.incrementMinNonceIfEquals, (_transaction.nonce)) // data: Encoded call to NonceHolder.incrementMinNonceIfEquals with the expected current nonce
+        );
+
+        // Check for fee to pay
+        uint256 totalRequiredBalance = _transaction.totalRequiredBalance(); // Uses MemoryTransactionHelper
+        if (totalRequiredBalance > address(this).balance) {
+            revert ZkMinimalAccount__NotEnoughBalance(); // Custom error
+        }
+
+        // Check the signature
+        bytes32 txHash = _transaction.encodeHash(); // Get the hash based on tx type (helper)
+        
+        // Note: The step MessageHashUtils.toEthSignedMessageHash(txHash) is NOT needed here
+        // for zkSync AA transactions using the standard EIP-712 flow as _transaction.encodeHash()
+        // already produces the EIP-712 compliant hash.
+        
+        address signer = ECDSA.recover(txHash, _transaction.signature); // Recover signer directly from txHash
+        bool isValidSigner = signer == owner(); // Check if signer is the contract owner
+
+        //bytes4 magic;
+        if (isValidSigner) {
+            magic = ACCOUNT_VALIDATION_SUCCESS_MAGIC; // Magic value for success
+        } else {
+            magic = bytes4(0); // Magic value for failure (equivalent to false)
+        }
+        return magic;
     }
 
     function executeTransaction(
         bytes32 _txHash,
         bytes32 _suggestedSignedHash,
-        Transaction calldata _transaction
+        Transaction memory _transaction
     ) external payable override {
         // TODO: Actual execution logic
         revert("Not implemented"); // Placeholder
@@ -71,7 +131,7 @@ contract ZkMinimalAccount is IAccount {
         // or any other state-changing operation the account intends to perform.
     }
 
-    function executeTransactionFromOutside(Transaction calldata _transaction) external payable override {
+    function executeTransactionFromOutside(Transaction memory _transaction) external payable override {
         // TODO: Actual execution logic for transactions initiated from outside
         revert("Not implemented"); // Placeholder
         // Enables an external EOA or contract to submit a pre-signed transaction
@@ -83,7 +143,7 @@ contract ZkMinimalAccount is IAccount {
     function payForTransaction(
         bytes32 _txHash,
         bytes32 _suggestedSignedHash,
-        Transaction calldata _transaction
+        Transaction memory _transaction
     ) external payable override {
         // TODO: Logic for paying for the transaction, if not using a paymaster
         revert("Not implemented"); // Placeholder
@@ -95,7 +155,7 @@ contract ZkMinimalAccount is IAccount {
     function prepareForPaymaster(
         bytes32 _txHash,
         bytes32 _suggestedSignedHash,
-        Transaction calldata _transaction
+        Transaction memory _transaction
     ) external payable override {
         // TODO: Logic for preparing the transaction for a paymaster
         revert("Not implemented"); // Placeholder
@@ -105,4 +165,8 @@ contract ZkMinimalAccount is IAccount {
     }
 
     // TODO: Implement fallback/receive functions if needed for ETH transfers
+
+    ////////////////////////
+    // INTERNAL FUNCTIONS //
+    ////////////////////////
 }
