@@ -18,7 +18,9 @@ contract HelperConfig is Script {
 
     // Official Sepolia EntryPoint address: 0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789
     address constant BURNER_WALLET = 0x55F710a5509f4a8a8fE8a41dF476e51daD401454; 
-    address constant FOUNDRY_DEFAULT_WALLET = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38; // Example default
+    // address constant FOUNDRY_DEFAULT_WALLET = 0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38; // Example default
+    // Anvil's first default account address (corresponds to ANVIL_DEFAULT_KEY)
+    address constant ANVIL_DEFAULT_ACCOUNT = 0x70997970C51812dc3A010C7d01b50e0d17dc79C8; // 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266; 
 
     // State Variables
     NetworkConfig public localNetworkConfig;
@@ -65,26 +67,27 @@ contract HelperConfig is Script {
     //     return localNetworkConfig;
     // }
 
-    function getOrCreateAnvilEthConfig(address deployerKey) internal returns (NetworkConfig memory) {
+    function getOrCreateAnvilEthConfig(address deployerKey) public returns (NetworkConfig memory) {
         if (localNetworkConfig.entryPoint != address(0)) {
             return localNetworkConfig;
         }
         // If account not set or deployerKey not provided effectively, return config with the default foundry wallet
         // Or use deployerKey if it's valid.
-        address accountToUse = deployerKey == address(0) ? FOUNDRY_DEFAULT_WALLET : deployerKey;
+        address accountToUse = deployerKey == address(0) ? ANVIL_DEFAULT_ACCOUNT : deployerKey;
         // localNetworkConfig = NetworkConfig({
         //     entryPoint: address(0), 
         //     account: accountToUse
         // });
 
-        console2.log("Deploying mocks for Anvil...");
+        console2.log("Deploying mocks for local Anvil network...");
         vm.startBroadcast(accountToUse);
-
+        // Use Anvil's default account for broadcasting deployments on the local chain
         EntryPoint entryPoint = new EntryPoint(); // Deploying the EntryPoint contract
 
         vm.stopBroadcast();
 
         // Store the deployed EntryPoint address in our configuration
+        // Create and cache the local network config using Anvil's default account
         localNetworkConfig = NetworkConfig({
             entryPoint: address(entryPoint),
             account: accountToUse //FOUNDRY_DEFAULT_WALLET // Example EOA/signer

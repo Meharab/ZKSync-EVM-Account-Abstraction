@@ -9,8 +9,9 @@ contract DeployMinimal is Script {
 
     function deployMinimalAccount() public returns (HelperConfig helperConfigInstance, MinimalAccount minimalAccountContract) {
         HelperConfig helperConfig = new HelperConfig();
-        HelperConfig.NetworkConfig memory config = helperConfig.getConfig();
+        HelperConfig.NetworkConfig memory config = helperConfig.getConfig(); // Gets network-specific config
 
+        // On local, config.account is now ANVIL_DEFAULT_ACCOUNT
         vm.startBroadcast(config.account); // Use the burner wallet from config for broadcasting
 
         MinimalAccount minimalAccount = new MinimalAccount(config.entryPoint);
@@ -20,7 +21,8 @@ contract DeployMinimal is Script {
         // or reaffirms ownership if config.account == msg.sender.
         // It's often good practice for clarity and to ensure the intended final owner.
         if (minimalAccount.owner() != msg.sender) {
-            minimalAccount.transferOwnership(msg.sender);
+            // Set the owner of the smart contract account
+            minimalAccount.transferOwnership(config.account); // Owner set to ANVIL_DEFAULT_ACCOUNT on local
         }
         
         vm.stopBroadcast();
