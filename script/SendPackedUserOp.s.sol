@@ -20,7 +20,8 @@ contract SendPackedUserOp is Script {
 
     function generateSignedUserOperation(
         bytes memory callData,        // The target call data for the smart account's execution
-        HelperConfig.NetworkConfig memory config // Network config containing EntryPoint address and signer
+        HelperConfig.NetworkConfig memory config, // Network config containing EntryPoint address and signer
+        address minimalAccount // New parameter for the smart contract account
     ) public
         view // Function doesn't modify state, safe to be view
         returns (PackedUserOperation memory)
@@ -33,12 +34,13 @@ contract SendPackedUserOp is Script {
         // For this example, let's use a placeholder nonce or assume it's passed in.
         // uint256 nonce = IEntryPoint(config.entryPoint).getNonce(config.account, 0); // Simplified nonce retrieval
         // In this setup, config.account (EOA) is used as the UserOp sender.
-        uint256 nonce = vm.getNonce(config.account); 
+        // Use minimalAccount for nonce and for the UserOperation's sender
+        uint256 nonce = vm.getNonce(minimalAccount) - 1; // Corrected nonce for the first UserOp 
         console2.log("SendPackedUserOp.s.sol:generateSignedUserOperation - entryPoint: ", config.entryPoint);
 
         PackedUserOperation memory userOp = _generateUnsignedUserOperation(
             callData,
-            config.account, // This should be the smart account address
+            minimalAccount, // This should be the smart account address
             nonce
         );
 

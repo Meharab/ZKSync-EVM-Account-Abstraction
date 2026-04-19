@@ -136,8 +136,9 @@ contract MinimalAccountTest is Test {
         PackedUserOperation memory packedUserOp = sendPackedUserOpScript.generateSignedUserOperation(
             executeCallData,
             // activeNetworkConfig 
-            helperConfig.getConfig() // Contains EntryPoint address and EOA signer (owner) 
+            helperConfig.getConfig(), // Contains EntryPoint address and EOA signer (owner) 
             // address(minimalAccount)
+            address(minimalAccount) // Pass the correct smart contract account address
         );
 
         // 4. Get the userOpHash again (as the EntryPoint would calculate it)
@@ -187,7 +188,7 @@ contract MinimalAccountTest is Test {
             abi.encodeWithSelector(MinimalAccount.execute.selector, dest, value, functionData);
         // 4. Generating a Signed PackedUserOperation: Using a helper function (sendPackedUserOp.generateSignedUserOperation), we create a PackedUserOperation (named packedUserOp). This structure contains the executeCallData and, crucially, is signed by the designated owner of the minimalAccount.
         PackedUserOperation memory packedUserOp =
-            sendPackedUserOpScript.generateSignedUserOperation(executeCallData, helperConfig.getConfig());
+            sendPackedUserOpScript.generateSignedUserOperation(executeCallData, helperConfig.getConfig(), address(minimalAccount));
         // 5. Calculating userOperationHash: The EntryPoint contract calculates a unique hash for each user operation. We replicate this by calling getUserOpHash on an IEntryPoint interface, passing our packedUserOp.
         bytes32 userOperationHash = IEntryPoint(helperConfig.getConfig().entryPoint).getUserOpHash(packedUserOp);
         // 6. Defining missingAccountFunds: This parameter is part of the validateUserOp signature and relates to the pre-funding mechanism where the account might need to compensate the EntryPoint for gas. For this specific test, its precise value isn't critical to the validation logic itself, so an arbitrary value like 1e18 is used. The focus here is on the account's ability to correctly process the validation request, not the gas payment details.
@@ -205,5 +206,43 @@ contract MinimalAccountTest is Test {
         console2.log("MinimalAccountTest.t.sol:MinimalAccountTest - entryPoint): ", address(helperConfig.getConfig().entryPoint));
         // Assert
         assertEq(validationData, 0);
+    }
+
+    function testEntryPointCanExecuteCommands() public {
+        // Arrange
+        // 1. Initial Balance Assertion: We first assert that our minimalAccount (the smart contract account) starts with a USDC balance of 0. This ensures we're starting from a known state.
+        // Assert initial state
+        assertEq(usdc.balanceOf(address(minimalAccount)), 0);
+        /**
+         * 2. Defining Call Parameters:
+            dest: This is set to the address of our mock USDC contract. It's the target contract for the internal call our smart account will make.
+            value: This is set to 0, as the mint function we intend to call doesn't require any Ether to be sent with it.
+         */
+        address dest = address(usdc);
+        uint256 value = 0;
+        // 3. Crafting functionData: This byte string represents the encoded call to the ERC20Mock.mint function. Our goal is for the minimalAccount to mint AMOUNT (a predefined constant) of USDC tokens to itself.
+        bytes memory functionData = abi.encodeWithSelector(ERC20Mock.mint.selector, address(minimalAccount), AMOUNT);
+        // 4. Creating executeCallData: This is the data for the call that the EntryPoint will make to our minimalAccount. It's an encoded call to the MinimalAccount.execute function. The execute function, in turn, will use the dest, value, and functionData prepared above to make the actual call to the USDC contract's mint function.
+        bytes memory executeCallData = abi.encodeWithSelector(MinimalAccount.execute.selector, dest, value, functionData);
+        // 5. Generating a packedUserOp: We use our sendPackedUserOp.generateSignedUserOperation helper function. This utility takes the executeCallData and other necessary parameters (like nonce, gas limits, etc., handled by helperConfig.getConfig()) to construct and sign a PackedUserOperation. This packedUserOp is what a bundler would typically receive and submit.
+        PackedUserOperation memory packedUserOp;
+        packedUserOp = sendPackedUserOpScript.generateSignedUserOperation(executeCallData, helperConfig.getConfig(), address(minimalAccount));
+        // 6. Funding the Smart Contract Account: This is a new and crucial step for this test. We must fund the minimalAccount with Ether. Why? Because in this basic ERC-4337 flow without a Paymaster, the EntryPoint contract needs to withdraw funds from the minimalAccount to compensate the bundler (represented by randomUser in our test) for the gas costs incurred in processing the UserOperation.We'll use Foundry's vm.deal cheatcode to send 1 ETH to the minimalAccount.
+        // In the Arrange section of testEntryPointCanExecuteCommands
+        vm.deal(address(minimalAccount), 1e18); // Deals 1 ETH to minimalAccount
+        // 7. For our test, we'll create a single-element array containing the packedUserOp we generated in the "Arrange" phase. beneficiary: This is the address that will receive the gas fee compensation for successfully processing the UserOperation(s). In our test, this is the randomUser (our simulated bundler).
+        // Before the handleOps call
+        PackedUserOperation[] memory ops = new PackedUserOperation[](1);
+        ops[0] = packedUserOp;
+    
+        // Act 
+        // The "Act" phase of our test simulates the core interaction where a bundler submits the UserOperation to the EntryPoint.
+        // 1. Simulating the Bundler: We use Foundry's vm.prank(randomUser) cheatcode. This makes the subsequent contract call appear as if it's originating from randomUser. In the ERC-4337 ecosystem, randomUser represents any bundler or "Alt Mempool Node" that has picked up the UserOperation.
+        vm.prank(randomUser);
+        // 2. Calling handleOps on the EntryPoint: The bundler (randomUser) now calls the handleOps function on the deployed EntryPoint contract. ops: This parameter is an array of PackedUserOperation structs. Bundlers can submit multiple UserOperations in a single batch. Here, helperConfig.getConfig().entryPoint provides the address of our deployed EntryPoint contract. We cast randomUser to payable because the beneficiary parameter expects a payable address to receive Ether. This handleOps call is the trigger for the EntryPoint to validate our UserOperation and, if valid, execute its callData on the minimalAccount.
+        IEntryPoint(helperConfig.getConfig().entryPoint).handleOps(ops, payable(randomUser));
+        // Assert
+        // This line checks if the minimalAccount's balance of USDC tokens is now equal to AMOUNT. If the EntryPoint successfully instructed the minimalAccount to execute the mint function, this assertion will pass.
+        assertEq(usdc.balanceOf(address(minimalAccount)), AMOUNT);
     }
 }
