@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {Script} from "forge-std/Script.sol";
+import {Script, console2} from "forge-std/Script.sol";
 import {MinimalAccount} from "src/ethereum/MinimalAccount.sol"; // Adjust path as needed
 import {HelperConfig} from "./HelperConfig.s.sol"; // Relative path to HelperConfig
 
@@ -26,7 +26,7 @@ contract DeployMinimal is Script {
         }
         
         vm.stopBroadcast();
-        
+        console2.log("DeployMinimal.s.sol:deployMinimalAccount - entryPoint: ", address(config.entryPoint));
         return (helperConfig, minimalAccount);
     }
 

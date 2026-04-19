@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, console2} from "forge-std/Test.sol";
 import {MinimalAccount} from "src/ethereum/MinimalAccount.sol";
 import {DeployMinimal} from "script/DeployMinimal.s.sol";
 import {HelperConfig} from "script/HelperConfig.s.sol";
@@ -17,7 +17,7 @@ contract MinimalAccountTest is Test {
     HelperConfig helperConfig;
     MinimalAccount minimalAccount;
     ERC20Mock usdc;
-    uint256 constant AMOUNT = 1e18; // Standard amount for minting (1 token with 18 decimals)
+    uint256 constant AMOUNT = 10e18; // Standard amount for minting (1 token with 18 decimals)
     address randomUser = makeAddr("randomUser"); // A deterministic address for non-owner tests
 
     SendPackedUserOp sendPackedUserOpScript;
@@ -42,14 +42,15 @@ contract MinimalAccountTest is Test {
         // This typically comes from a HelperConfig instance
         // For this example, we'll manually set it up assuming Anvil.
         // In a real HelperConfig, this would be fetched.
-        HelperConfig helperConfig = new HelperConfig();
-        activeNetworkConfig = helperConfig.getOrCreateAnvilEthConfig(helperConfig.getConfig().entryPoint); // Or however you get your local config
+        // helperConfig = new HelperConfig();
+        // activeNetworkConfig = helperConfig.getOrCreateAnvilEthConfig(helperConfig.getConfig().entryPoint); // Or however you get your local config
         // If EntryPoint wasn't deployed via HelperConfig for the test, assign it:
         // activeNetworkConfig.entryPoint = address(mockEntryPoint);
         // activeNetworkConfig.account = owner; // The EOA signing for the smart account
 
         // Initialize the SendPackedUserOp script's helperConfig if it relies on it internally
         // sendPackedUserOpScript.helperConfig = helperConfig;
+        // vm.deal(address(helperConfig.getConfig().entryPoint), 100 ether);
     }
 
     // USDC Mint
@@ -106,7 +107,7 @@ contract MinimalAccountTest is Test {
         // On the local chain, helperConfig.getConfig().account (used for ownership) will be ANVIL_DEFAULT_ACCOUNT.
 
         // 1. Define the target call data (e.g., minting USDC through the MinimalAccount)
-        uint256 AMOUNT = 100e6; // Example amount
+        // uint256 AMOUNT = 100e6; // Example amount
         address dest = address(usdc);
         uint256 value = 0;
         // Assume 'usdc' is an ERC20Mock instance deployed in setUp
@@ -160,5 +161,49 @@ contract MinimalAccountTest is Test {
         // On local chain, minimalAccount.owner() should be ANVIL_DEFAULT_ACCOUNT
         // and actualSigner should also be ANVIL_DEFAULT_ACCOUNT because ANVIL_DEFAULT_KEY was used for signing.
         assertEq(actualSigner, minimalAccount.owner(), "Recovered signer does not match account owner"); 
+    }
+
+    // 1. Sign user ops
+    // 2. Call validate userops
+    // 3. Assert the return is correct
+    function testValidationOfUserOps() public {
+        // Arrange
+        // 1. Initial State Check: We begin by asserting that the minimalAccount initially holds zero USDC, ensuring a clean state for our test.
+        assertEq(usdc.balanceOf(address(minimalAccount)), 0);
+        /**
+         * 2. Operation Parameters: We define the parameters for the user operation. In this example, the operation intends to mint USDC to the minimalAccount.
+
+            i. dest: The target address for the operation (the USDC contract).
+
+            ii. value: The amount of Ether to send with the call (0 in this case).
+
+            iii. functionData: The encoded call data for the mint function on the IERC20Mock (USDC) contract.
+         */
+        address dest = address(usdc);
+        uint256 value = 0;
+        bytes memory functionData = abi.encodeWithSelector(usdc.mint.selector, address(minimalAccount), AMOUNT);
+        // 3. Encoding executeCallData: This is the payload that the MinimalAccount.execute function will eventually process. It bundles the dest, value, and functionData.
+        bytes memory executeCallData =
+            abi.encodeWithSelector(MinimalAccount.execute.selector, dest, value, functionData);
+        // 4. Generating a Signed PackedUserOperation: Using a helper function (sendPackedUserOp.generateSignedUserOperation), we create a PackedUserOperation (named packedUserOp). This structure contains the executeCallData and, crucially, is signed by the designated owner of the minimalAccount.
+        PackedUserOperation memory packedUserOp =
+            sendPackedUserOpScript.generateSignedUserOperation(executeCallData, helperConfig.getConfig());
+        // 5. Calculating userOperationHash: The EntryPoint contract calculates a unique hash for each user operation. We replicate this by calling getUserOpHash on an IEntryPoint interface, passing our packedUserOp.
+        bytes32 userOperationHash = IEntryPoint(helperConfig.getConfig().entryPoint).getUserOpHash(packedUserOp);
+        // 6. Defining missingAccountFunds: This parameter is part of the validateUserOp signature and relates to the pre-funding mechanism where the account might need to compensate the EntryPoint for gas. For this specific test, its precise value isn't critical to the validation logic itself, so an arbitrary value like 1e18 is used. The focus here is on the account's ability to correctly process the validation request, not the gas payment details.
+        uint256 missingAccountFunds = 1e18;
+
+        // Act
+        console2.log("MinimalAccountTest.t.sol:MinimalAccountTest - entryPoint): ", address(helperConfig.getConfig().entryPoint));
+        vm.deal(address(minimalAccount), 1e18);
+        vm.prank(address(helperConfig.getConfig().entryPoint));
+        uint256 validationData = minimalAccount.validateUserOp(
+            packedUserOp,
+            userOperationHash,
+            missingAccountFunds
+        );
+        console2.log("MinimalAccountTest.t.sol:MinimalAccountTest - entryPoint): ", address(helperConfig.getConfig().entryPoint));
+        // Assert
+        assertEq(validationData, 0);
     }
 }

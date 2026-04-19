@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {Script} from "forge-std/Script.sol";
+import {Script, console2} from "forge-std/Script.sol";
 import {PackedUserOperation} from "lib/account-abstraction/contracts/interfaces/PackedUserOperation.sol";
 import {HelperConfig} from "script/HelperConfig.s.sol"; 
 import {IEntryPoint} from "lib/account-abstraction/contracts/interfaces/IEntryPoint.sol";
@@ -11,13 +11,12 @@ contract SendPackedUserOp is Script {
     // Make sure MessageHashUtils is available for bytes32
     using MessageHashUtils for bytes32;
 
-    HelperConfig public helperConfig;
+    // HelperConfig public helperConfig;
 
-    function setUp() public {
-        helperConfig = new HelperConfig();
-    }
-
-    function run() public {} // Entry point for script execution, empty for now
+    function run() public {
+        //setup
+        // helperConfig = new HelperConfig();
+    } 
 
     function generateSignedUserOperation(
         bytes memory callData,        // The target call data for the smart account's execution
@@ -35,6 +34,7 @@ contract SendPackedUserOp is Script {
         // uint256 nonce = IEntryPoint(config.entryPoint).getNonce(config.account, 0); // Simplified nonce retrieval
         // In this setup, config.account (EOA) is used as the UserOp sender.
         uint256 nonce = vm.getNonce(config.account); 
+        console2.log("SendPackedUserOp.s.sol:generateSignedUserOperation - entryPoint: ", config.entryPoint);
 
         PackedUserOperation memory userOp = _generateUnsignedUserOperation(
             callData,

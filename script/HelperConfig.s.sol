@@ -83,7 +83,7 @@ contract HelperConfig is Script {
         vm.startBroadcast(accountToUse);
         // Use Anvil's default account for broadcasting deployments on the local chain
         EntryPoint entryPoint = new EntryPoint(); // Deploying the EntryPoint contract
-
+        console2.log("Deployed EntryPoint at: ", address(entryPoint));
         vm.stopBroadcast();
 
         // Store the deployed EntryPoint address in our configuration
@@ -108,6 +108,7 @@ contract HelperConfig is Script {
     }
 
     function getConfig() public returns (NetworkConfig memory) {
+        console2.log("HelperConfig.s.sol:getConfig - entryPoint: ", getConfigByChainId(block.chainid).entryPoint);
         return getConfigByChainId(block.chainid);
     }
 }
