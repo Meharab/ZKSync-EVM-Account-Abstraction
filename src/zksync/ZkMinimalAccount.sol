@@ -49,13 +49,14 @@ contract ZkMinimalAccount is IAccount, Ownable {
     // bytes4(keccak256("isValidSignature(bytes32,bytes)")
     // bytes4 constant PT_MAGIC_VALUE = 0x1626ba7e; // Example, actual value might differ based on system specifics
 
-    // TODO: Implement owner state variable and constructor
+    // Implement owner state variable and constructor
     using MemoryTransactionHelper for Transaction;
 
     error ZkMinimalAccount__NotEnoughBalance();
     error ZkMinimalAccount__NotFromBootloader();
     error ZkMinimalAccount_ExecutionFailed(); // Define custom error for execution failure
     error ZkMinimalAccount_NotFromBootloaderOrOwner(); // Define custom error for authorization failure
+    error ZkMinimalAccount__FailedToPay();
 
     modifier requireFromBootloader() {
         if (msg.sender != BOOTLOADER_FORMAL_ADDRESS) { // Check caller
@@ -75,6 +76,9 @@ contract ZkMinimalAccount is IAccount, Ownable {
 
     constructor() Ownable(msg.sender) {}
 
+    // Implement fallback/receive functions if needed for ETH transfers
+    receive() external payable {}
+
     ////////////////////////
     // EXTERNAL FUNCTIONS //
     ////////////////////////
@@ -83,7 +87,7 @@ contract ZkMinimalAccount is IAccount, Ownable {
         bytes32 /*_suggestedSignedHash*/,
         Transaction memory _transaction
     ) external payable override requireFromBootloader returns (bytes4 magic) {
-        // TODO: Actual validation logic
+        // Actual validation logic
         // For now, returning a placeholder or the expected magic value if known
         // This function must return IAccount.validateTransaction.selector or similar magic bytes on success
         // For zkSync Era, the magic value returned by validateTransaction on success is `IAccount.validateTransaction.selector`.
@@ -111,36 +115,37 @@ contract ZkMinimalAccount is IAccount, Ownable {
         // Call nonceholder
         // increment nonce
         // call(x, y, z) -> system contract call
-        SystemContractsCaller.systemCallWithPropagatedRevert(
-            uint32(gasleft()), // gasLimit: Pass remaining gas for the system call
-            address(NONCE_HOLDER_SYSTEM_CONTRACT), // to: The NonceHolder system contract address
-            0, // value: No ETH value is sent for this particular system call
-            abi.encodeCall(INonceHolder.incrementMinNonceIfEquals, (_transaction.nonce)) // data: Encoded call to NonceHolder.incrementMinNonceIfEquals with the expected current nonce
-        );
+        // SystemContractsCaller.systemCallWithPropagatedRevert(
+        //     uint32(gasleft()), // gasLimit: Pass remaining gas for the system call
+        //     address(NONCE_HOLDER_SYSTEM_CONTRACT), // to: The NonceHolder system contract address
+        //     0, // value: No ETH value is sent for this particular system call
+        //     abi.encodeCall(INonceHolder.incrementMinNonceIfEquals, (_transaction.nonce)) // data: Encoded call to NonceHolder.incrementMinNonceIfEquals with the expected current nonce
+        // );
 
-        // Check for fee to pay
-        uint256 totalRequiredBalance = _transaction.totalRequiredBalance(); // Uses MemoryTransactionHelper
-        if (totalRequiredBalance > address(this).balance) {
-            revert ZkMinimalAccount__NotEnoughBalance(); // Custom error
-        }
+        // // Check for fee to pay
+        // uint256 totalRequiredBalance = _transaction.totalRequiredBalance(); // Uses MemoryTransactionHelper
+        // if (totalRequiredBalance > address(this).balance) {
+        //     revert ZkMinimalAccount__NotEnoughBalance(); // Custom error
+        // }
 
-        // Check the signature
-        bytes32 txHash = _transaction.encodeHash(); // Get the hash based on tx type (helper)
+        // // Check the signature
+        // bytes32 txHash = _transaction.encodeHash(); // Get the hash based on tx type (helper)
         
-        // Note: The step MessageHashUtils.toEthSignedMessageHash(txHash) is NOT needed here
-        // for zkSync AA transactions using the standard EIP-712 flow as _transaction.encodeHash()
-        // already produces the EIP-712 compliant hash.
+        // // Note: The step MessageHashUtils.toEthSignedMessageHash(txHash) is NOT needed here
+        // // for zkSync AA transactions using the standard EIP-712 flow as _transaction.encodeHash()
+        // // already produces the EIP-712 compliant hash.
         
-        address signer = ECDSA.recover(txHash, _transaction.signature); // Recover signer directly from txHash
-        bool isValidSigner = signer == owner(); // Check if signer is the contract owner
+        // address signer = ECDSA.recover(txHash, _transaction.signature); // Recover signer directly from txHash
+        // bool isValidSigner = signer == owner(); // Check if signer is the contract owner
 
-        //bytes4 magic;
-        if (isValidSigner) {
-            magic = ACCOUNT_VALIDATION_SUCCESS_MAGIC; // Magic value for success
-        } else {
-            magic = bytes4(0); // Magic value for failure (equivalent to false)
-        }
-        return magic;
+        // //bytes4 magic;
+        // if (isValidSigner) {
+        //     magic = ACCOUNT_VALIDATION_SUCCESS_MAGIC; // Magic value for success
+        // } else {
+        //     magic = bytes4(0); // Magic value for failure (equivalent to false)
+        // }
+        // return magic;
+        return _validateTransaction(_transaction);
     }
 
     function executeTransaction(
@@ -152,78 +157,176 @@ contract ZkMinimalAccount is IAccount, Ownable {
         payable
         requireFromBootloaderOrOwner // Modifier applied here 
     {
-        // TODO: Actual execution logic
-        // revert("Not implemented"); // Placeholder
-        // This function contains the logic for the transaction's actual payload.
-        // For example, making a call to another contract, transferring assets,
-        // or any other state-changing operation the account intends to perform.
-        // Get the target address
-        address to = address(uint160(_transaction.to));
-        // Get the value, safely casting to uint128
-        uint128 value = Utils.safeCastToU128(_transaction.value);
-        // Get the transaction data
-        bytes memory data = _transaction.data;
+        // // Actual execution logic
+        // // revert("Not implemented"); // Placeholder
+        // // This function contains the logic for the transaction's actual payload.
+        // // For example, making a call to another contract, transferring assets,
+        // // or any other state-changing operation the account intends to perform.
+        // // Get the target address
+        // address to = address(uint160(_transaction.to));
+        // // Get the value, safely casting to uint128
+        // uint128 value = Utils.safeCastToU128(_transaction.value);
+        // // Get the transaction data
+        // bytes memory data = _transaction.data;
 
-        if (to == address(DEPLOYER_SYSTEM_CONTRACT)) {
-            // This is a deployment transaction.
-            // We need to call the deployer system contract using SystemContractsCaller.
-            uint32 gas = Utils.safeCastToU32(gasleft()); // Get remaining gas, safely cast to uint32
-            SystemContractsCaller.systemCallWithPropagatedRevert(gas, to, value, data);
-        } else {
-            // Handle normal external calls (to non-system contracts)
-            bool success;
-            assembly {
-                // success := call(gas, to, value, in, insize, out, outsize)
-                // gas(): current available gas for the call
-                // to: the target address
-                // value: the ETH value to send with the call
-                // add(data, 0x20): pointer to the actual calldata (skipping the length prefix of bytes array)
-                // mload(data): length of the calldata
-                // 0, 0: pointer and length for return data (we are not capturing return data here)
-                success := call(gas(), to, value, add(data, 0x20), mload(data), 0, 0)
-            }
-            if (!success) {
-                revert ZkMinimalAccount__ExecutionFailed();
-            }
-        }
+        // if (to == address(DEPLOYER_SYSTEM_CONTRACT)) {
+        //     // This is a deployment transaction.
+        //     // We need to call the deployer system contract using SystemContractsCaller.
+        //     uint32 gas = Utils.safeCastToU32(gasleft()); // Get remaining gas, safely cast to uint32
+        //     SystemContractsCaller.systemCallWithPropagatedRevert(gas, to, value, data);
+        // } else {
+        //     // Handle normal external calls (to non-system contracts)
+        //     bool success;
+        //     assembly {
+        //         // success := call(gas, to, value, in, insize, out, outsize)
+        //         // gas(): current available gas for the call
+        //         // to: the target address
+        //         // value: the ETH value to send with the call
+        //         // add(data, 0x20): pointer to the actual calldata (skipping the length prefix of bytes array)
+        //         // mload(data): length of the calldata
+        //         // 0, 0: pointer and length for return data (we are not capturing return data here)
+        //         success := call(gas(), to, value, add(data, 0x20), mload(data), 0, 0)
+        //     }
+        //     if (!success) {
+        //         revert ZkMinimalAccount__ExecutionFailed();
+        //     }
+        // }
+        _executeTransaction(_transaction
     }
 
     function executeTransactionFromOutside(Transaction memory _transaction) external payable override {
-        // TODO: Actual execution logic for transactions initiated from outside
-        revert("Not implemented"); // Placeholder
+        // Actual execution logic for transactions initiated from outside
+        // revert("Not implemented"); // Placeholder
         // Enables an external EOA or contract to submit a pre-signed transaction
         // for this account. The caller (msg.sender of this function) pays the gas.
         // Internal logic must rigorously verify the signature and nonce of the
         // wrapped '_transaction' against the account's rules.
+        bytes4 magic = _validateTransaction(_transaction);
+        // IMPORTANT: Always check the result of validation.
+        // If the signature is not valid, or other validation checks fail,
+        // _validateTransaction will return a magic value other than ACCOUNT_VALIDATION_SUCCESS_MAGIC.
+        if (magic != ACCOUNT_VALIDATION_SUCCESS_MAGIC) {
+            revert ZkMinimalAccount_InvalidSignature(); // Or a more generic validation failed error
+        }
+        _executeTransaction(_transaction);
     }
 
     function payForTransaction(
-        bytes32 _txHash,
-        bytes32 _suggestedSignedHash,
-        Transaction memory _transaction
-    ) external payable override {
+        bytes32 /*_txHash*/, // The hash of the transaction
+        bytes32 /*_suggestedSignedHash*/, // The hash that was signed by the user
+        Transaction memory _transaction // The transaction itself
+    )
+        external
+        payable
+    {
         // TODO: Logic for paying for the transaction, if not using a paymaster
-        revert("Not implemented"); // Placeholder
+        // revert("Not implemented"); // Placeholder
         // Implements the logic for the account to pay its own transaction fees.
         // This might involve checking balances and transferring the required
         // fee amount to the Bootloader.
+        // In this minimal implementation, we can ignore _txHash and _suggestedSignedHash.
+        // All necessary information for payment is contained within the _transaction struct.
+        // The core logic relies on a helper function, payToTheBootloader,
+        // which is part of the TransactionHelper library (via _transaction).
+        bool success = _transaction.payToTheBootloader();
+
+        // If the payment to the bootloader fails, revert the transaction.
+        if (!success) {
+            revert ZkMinimalAccount__FailedToPay();
+        }
     }
 
     function prepareForPaymaster(
-        bytes32 _txHash,
-        bytes32 _suggestedSignedHash,
-        Transaction memory _transaction
-    ) external payable override {
+        bytes32 _txHash, // The hash of the transaction
+        bytes32 _possibleSignedHash, // The hash that could be signed by the user
+        Transaction memory _transaction // The transaction itself
+    )
+        external
+        payable
+    {
         // TODO: Logic for preparing the transaction for a paymaster
-        revert("Not implemented"); // Placeholder
+        // revert("Not implemented"); // Placeholder
         // Contains logic to prepare for a paymaster to sponsor the transaction.
         // This could involve approving the paymaster to spend tokens or
         // performing other checks required by the paymaster's policy.
+        // This function is intentionally left empty.
+        // In this example, we are not using a paymaster.
+        // If a paymaster were to be used, this function would handle
+        // the necessary preparations, such as approving token transfers
+        // to the paymaster or other paymaster-specific logic.
     }
-
-    // TODO: Implement fallback/receive functions if needed for ETH transfers
 
     ////////////////////////
     // INTERNAL FUNCTIONS //
     ////////////////////////
+    /**
+     * Interacting with the NONCE_HOLDER_SYSTEM_CONTRACT to increment the minimum nonce for the account, ensuring replay protection.
+
+        Calculating the totalRequiredBalance for the transaction and checking if the account contract possesses sufficient funds.
+
+        Encoding the transaction hash, converting it to an Ethereum signed message hash, and recovering the signer's address using ECDSA.recover.
+
+        Comparing the recovered signer with the owner() of the account.
+
+        Returning ACCOUNT_VALIDATION_SUCCESS_MAGIC (a specific bytes4 value) if the signature is valid, or bytes4(0) otherwise.
+     */
+    function _validateTransaction(Transaction memory _transaction) internal returns (bytes4 magic) {
+        // Call nonceholder to increment nonce
+        // This system call increments the nonce if the provided _transaction.nonce matches the current one.
+        SystemContractsCaller.systemCallWithPropagatedRevert(
+            uint32(gasleft()),
+            address(NONCE_HOLDER_SYSTEM_CONTRACT),
+            0,
+            abi.encodeCall(INonceHolder.incrementMinNonceIfEquals, (_transaction.nonce))
+        );
+    
+        // Check if the account has enough balance to cover the transaction's cost
+        uint256 totalRequiredBalance = _transaction.totalRequiredBalance();
+        if (totalRequiredBalance > address(this).balance) {
+            revert ZkMinimalAccount_NotEnoughBalance();
+        }
+    
+        // Verify the transaction signature
+        bytes32 txHash = _transaction.encodeHash();
+        bytes32 convertedHash = MessageHashUtils.toEthSignedMessageHash(txHash);
+        address signer = ECDSA.recover(convertedHash, _transaction.signature);
+        bool isValidSigner = signer == owner();
+    
+        if (isValidSigner) {
+            magic = ACCOUNT_VALIDATION_SUCCESS_MAGIC;
+        } else {
+            magic = bytes4(0); // Indicates invalid signature
+        }
+        return magic;
+    }
+
+    /**
+     * Extracting the target address (to), value, and data from the _transaction struct.
+
+       Checking if the target address is the DEPLOYER_SYSTEM_CONTRACT. If so, it uses a system call for deployment.
+
+       Otherwise, it performs a standard external call using assembly for efficiency and control.
+
+       Reverting with ZkMinimalAccount_ExecutionFailed() if the external call is unsuccessful.
+     */
+    function _executeTransaction(Transaction memory _transaction) internal {
+        address to = address(uint160(_transaction.to));
+        uint128 value = Utils.safeCastToU128(_transaction.value);
+        bytes memory data = _transaction.data;
+    
+        // Handle calls to the DEPLOYER_SYSTEM_CONTRACT for contract deployments
+        if (to == address(DEPLOYER_SYSTEM_CONTRACT)) {
+            uint32 gas = Utils.safeCastToU32(gasleft());
+            SystemContractsCaller.systemCallWithPropagatedRevert(gas, to, value, data);
+        } else {
+            // Standard external call
+            bool success;
+            assembly {
+                success := call(gas(), to, value, add(data, 0x20), mload(data), 0, 0)
+            }
+            if (!success) {
+                revert ZkMinimalAccount_ExecutionFailed();
+            }
+        }
+    }
 }
