@@ -191,7 +191,7 @@ contract ZkMinimalAccount is IAccount, Ownable {
         //         revert ZkMinimalAccount__ExecutionFailed();
         //     }
         // }
-        _executeTransaction(_transaction
+        _executeTransaction(_transaction);
     }
 
     function executeTransactionFromOutside(Transaction memory _transaction) external payable override {
@@ -219,7 +219,7 @@ contract ZkMinimalAccount is IAccount, Ownable {
         external
         payable
     {
-        // TODO: Logic for paying for the transaction, if not using a paymaster
+        // Logic for paying for the transaction, if not using a paymaster
         // revert("Not implemented"); // Placeholder
         // Implements the logic for the account to pay its own transaction fees.
         // This might involve checking balances and transferring the required
@@ -244,7 +244,7 @@ contract ZkMinimalAccount is IAccount, Ownable {
         external
         payable
     {
-        // TODO: Logic for preparing the transaction for a paymaster
+        // Logic for preparing the transaction for a paymaster
         // revert("Not implemented"); // Placeholder
         // Contains logic to prepare for a paymaster to sponsor the transaction.
         // This could involve approving the paymaster to spend tokens or

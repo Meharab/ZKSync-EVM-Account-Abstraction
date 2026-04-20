@@ -6,4 +6,5 @@ libs = ["lib"]
 # See more config options https://github.com/foundry-rs/foundry/blob/master/crates/config/README.md#all-options
 
 remappings = ["@openzeppelin/contracts=lib/openzeppelin-contracts/contracts"]
-system-mode=true
+system-mode=true # Often pre-configured for zkSync projects
+via-ir = true    # This is the added line to enable via-IR
