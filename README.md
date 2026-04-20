@@ -128,6 +128,8 @@ forge test --debug testEntryPointCanExecuteCommands -vvv
 forge script script/DeployMinimal.s.sol --rpc-url $ARBITRUM_RPC_URL --account smallmoney --broadcast --verify
 
 forge script script/SendPackedUserOp.s.sol --rpc-url $ARBITRUM_RPC_URL --account smallmoney --broadcast -vvv
+
+forge test --mt testZkValidateTransaction --zksync --system-mode=true
 ```
 
 ## Foundry
