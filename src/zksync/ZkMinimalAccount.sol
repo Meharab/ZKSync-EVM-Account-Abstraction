@@ -1,15 +1,28 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.24;
 
-import {IAccount, ACCOUNT_VALIDATION_SUCCESS_MAGIC} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/IAccount.sol";
+// zksync era
+import {
+    IAccount, 
+    ACCOUNT_VALIDATION_SUCCESS_MAGIC
+} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/IAccount.sol";
 // The Transaction struct is defined within or alongside system contract interfaces.
 // For direct use as per IAccount, ensure the path correctly resolves to its definition.
 // The video lesson points to the struct being available via an import like this:
-import {Transaction, MemoryTransactionHelper} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/MemoryTransactionHelper.sol";
+import {
+    Transaction, 
+    MemoryTransactionHelper
+} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/MemoryTransactionHelper.sol";
 import {IAccount} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/IAccount.sol";
 import {SystemContractsCaller} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/SystemContractsCaller.sol";
-import {NONCE_HOLDER_SYSTEM_CONTRACT, BOOTLOADER_FORMAL_ADDRESS} from "lib/foundry-era-contracts/src/system-contracts/contracts/Constants.sol";
+import {
+    NONCE_HOLDER_SYSTEM_CONTRACT, 
+    BOOTLOADER_FORMAL_ADDRESS, 
+    DEPLOYER_SYSTEM_CONTRACT
+} from "lib/foundry-era-contracts/src/system-contracts/contracts/Constants.sol";
 import {INonceHolder} from "lib/foundry-era-contracts/src/system-contracts/contracts/interfaces/INonceHolder.sol";
+// oz
+import {Utils} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/Utils.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
@@ -41,12 +54,23 @@ contract ZkMinimalAccount is IAccount, Ownable {
 
     error ZkMinimalAccount__NotEnoughBalance();
     error ZkMinimalAccount__NotFromBootloader();
+    error ZkMinimalAccount_ExecutionFailed(); // Define custom error for execution failure
+    error ZkMinimalAccount_NotFromBootloaderOrOwner(); // Define custom error for authorization failure
 
     modifier requireFromBootloader() {
         if (msg.sender != BOOTLOADER_FORMAL_ADDRESS) { // Check caller
             revert ZkMinimalAccount__NotFromBootloader(); // Custom error
         }
         _; // Proceed if check passes
+    }
+
+    // typically returning the address of the account owner.
+    modifier requireFromBootloaderOrOwner() {
+        // Allow calls only from the official Bootloader address or the account's owner.
+        if (msg.sender != BOOTLOADER_FORMAL_ADDRESS && msg.sender != owner()) {
+            revert ZkMinimalAccount_NotFromBootloaderOrOwner();
+        }
+        _; // Proceed with function execution if the check passes
     }
 
     constructor() Ownable(msg.sender) {}
@@ -120,15 +144,48 @@ contract ZkMinimalAccount is IAccount, Ownable {
     }
 
     function executeTransaction(
-        bytes32 _txHash,
-        bytes32 _suggestedSignedHash,
+        bytes32 /*_txHash*/,
+        bytes32 /*_suggestedSignedHash*/,
         Transaction memory _transaction
-    ) external payable override {
+    )
+        external
+        payable
+        requireFromBootloaderOrOwner // Modifier applied here 
+    {
         // TODO: Actual execution logic
-        revert("Not implemented"); // Placeholder
+        // revert("Not implemented"); // Placeholder
         // This function contains the logic for the transaction's actual payload.
         // For example, making a call to another contract, transferring assets,
         // or any other state-changing operation the account intends to perform.
+        // Get the target address
+        address to = address(uint160(_transaction.to));
+        // Get the value, safely casting to uint128
+        uint128 value = Utils.safeCastToU128(_transaction.value);
+        // Get the transaction data
+        bytes memory data = _transaction.data;
+
+        if (to == address(DEPLOYER_SYSTEM_CONTRACT)) {
+            // This is a deployment transaction.
+            // We need to call the deployer system contract using SystemContractsCaller.
+            uint32 gas = Utils.safeCastToU32(gasleft()); // Get remaining gas, safely cast to uint32
+            SystemContractsCaller.systemCallWithPropagatedRevert(gas, to, value, data);
+        } else {
+            // Handle normal external calls (to non-system contracts)
+            bool success;
+            assembly {
+                // success := call(gas, to, value, in, insize, out, outsize)
+                // gas(): current available gas for the call
+                // to: the target address
+                // value: the ETH value to send with the call
+                // add(data, 0x20): pointer to the actual calldata (skipping the length prefix of bytes array)
+                // mload(data): length of the calldata
+                // 0, 0: pointer and length for return data (we are not capturing return data here)
+                success := call(gas(), to, value, add(data, 0x20), mload(data), 0, 0)
+            }
+            if (!success) {
+                revert ZkMinimalAccount__ExecutionFailed();
+            }
+        }
     }
 
     function executeTransactionFromOutside(Transaction memory _transaction) external payable override {
