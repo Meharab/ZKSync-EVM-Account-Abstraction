@@ -25,6 +25,7 @@ import {INonceHolder} from "lib/foundry-era-contracts/src/system-contracts/contr
 import {Utils} from "lib/foundry-era-contracts/src/system-contracts/contracts/libraries/Utils.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 
 /**
  * Lifecycle of a type 113 (0x71) transaction
@@ -57,6 +58,7 @@ contract ZkMinimalAccount is IAccount, Ownable {
     error ZkMinimalAccount_ExecutionFailed(); // Define custom error for execution failure
     error ZkMinimalAccount_NotFromBootloaderOrOwner(); // Define custom error for authorization failure
     error ZkMinimalAccount__FailedToPay();
+    error ZkMinimalAccount_InvalidSignature();
 
     modifier requireFromBootloader() {
         if (msg.sender != BOOTLOADER_FORMAL_ADDRESS) { // Check caller
@@ -283,7 +285,7 @@ contract ZkMinimalAccount is IAccount, Ownable {
         // Check if the account has enough balance to cover the transaction's cost
         uint256 totalRequiredBalance = _transaction.totalRequiredBalance();
         if (totalRequiredBalance > address(this).balance) {
-            revert ZkMinimalAccount_NotEnoughBalance();
+            revert ZkMinimalAccount__NotEnoughBalance();
         }
     
         // Verify the transaction signature
